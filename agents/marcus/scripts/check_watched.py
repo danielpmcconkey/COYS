@@ -33,10 +33,14 @@ ADB_SERVER_PORT = 5038
 ADB_TIMEOUT_S = 15
 WATCHED_THRESHOLD = 0.85
 
-BACKUP_PATH = (
+BACKUP_DIR = (
     "/sdcard/Android/media/org.smarttube.stable/data/org.smarttube.stable"
-    "/Backup/shared_prefs/org.smarttube.stable_preferences.xml"
+    "/Backup"
 )
+# SmartTube 32.97+ writes the state blob raw to its own file and leaves the
+# shared_prefs XML as an empty <map />. Older versions embed it in the XML.
+STATE_FILE_PATH = f"{BACKUP_DIR}/files/app_prefs/state_updater_data"
+LEGACY_XML_PATH = f"{BACKUP_DIR}/shared_prefs/org.smarttube.stable_preferences.xml"
 
 
 def _adb(*args, timeout=ADB_TIMEOUT_S):
@@ -53,7 +57,10 @@ def read_backup(endpoint):
     """
     _adb("connect", endpoint)
     try:
-        proc = _adb("-s", endpoint, "shell", "cat", BACKUP_PATH, timeout=30)
+        proc = _adb("-s", endpoint, "shell", "cat", STATE_FILE_PATH, timeout=30)
+        if proc.returncode == 0 and proc.stdout:
+            return _parse_state_data(proc.stdout)
+        proc = _adb("-s", endpoint, "shell", "cat", LEGACY_XML_PATH, timeout=30)
     except subprocess.TimeoutExpired:
         return None
     if proc.returncode != 0 or not proc.stdout:
